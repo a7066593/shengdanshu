@@ -1695,25 +1695,34 @@
                 }
             }
 
-            async start() {
-                this.badgeEl.textContent = '⏳ 正在加载手势识别引擎...';
+async start() {
+                this.badgeEl.textContent = '⏳ 正在加载手势引擎...';
                 const loaded = await window.ensureMediaPipeLoaded();
                 if (!loaded || typeof Hands === 'undefined') {
                     this.badgeEl.textContent = '❌ 引擎加载超时';
-                    showToast('手势引擎加载失败，请检查网络或使用触控/鼠标旋转');
+                    showToast('手势引擎加载失败，请检查网络或使用触控旋转');
                     return false;
                 }
 
                 try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('NO_CAMERA_API');
+                    }
+
                     this.badgeEl.textContent = '📷 正在请求摄像头权限...';
-                    const stream = await navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: 'user', width: { ideal: 240 }, height: { ideal: 180 }, frameRate: { ideal: 15, max: 20 } },
-                        audio: false
-                    });
+                    // 加上 8 秒超时保护，防止微信内挂起导致一直显示“启动中...”
+                    const stream = await Promise.race([
+                        navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: 'user', width: { ideal: 240 }, height: { ideal: 180 }, frameRate: { ideal: 15, max: 20 } },
+                            audio: false
+                        }),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('CAM_TIMEOUT')), 8000))
+                    ]);
+
                     this.videoEl.srcObject = stream;
                     await this.videoEl.play();
 
-                    this.badgeEl.textContent = '🧠 正在初始化 AI 手势模型...';
+                    this.badgeEl.textContent = '🧠 正在初始化 AI 模型...';
 
                     const modelBases = [
                         'https://registry.npmmirror.com/@mediapipe/hands/0.4.1646424915/files/',
@@ -1730,17 +1739,16 @@
 
                             instance.setOptions({
                                 maxNumHands: 1,
-                                modelComplexity: 0, // 轻量级高速模型，手机与电脑秒开不卡顿
+                                modelComplexity: 0,
                                 minDetectionConfidence: 0.62,
                                 minTrackingConfidence: 0.6
                             });
 
                             instance.onResults((results) => this.onHandResults(results));
 
-                            // 显式等待 WASM 与模型文件下载完成（带 12 秒超时保护）
                             await Promise.race([
                                 instance.initialize(),
-                                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000))
+                                new Promise((_, reject) => setTimeout(() => reject(new Error('MODEL_TIMEOUT')), 10000))
                             ]);
 
                             this.hands = instance;
@@ -1753,18 +1761,18 @@
 
                     if (!initialized || !this.hands) {
                         this.stop();
-                        this.badgeEl.textContent = '❌ AI 模型下载超时';
-                        showToast('手势 AI 模型网络超时，可直接手指滑动操作');
+                        this.badgeEl.textContent = '❌ AI 模型加载超时';
+                        showToast('手势 AI 模型下载超时，可直接手指滑动操作');
                         return false;
                     }
 
                     APP_STATE.cameraActive = true;
-                    this.badgeEl.textContent = '✅ 已就绪，请将手掌对准镜头';
+                    this.badgeEl.textContent = '✅ 已就绪，请伸出手掌';
                     this.startFrameLoop();
                     return true;
                 } catch (err) {
                     this.stop();
-                    showToast('无法访问摄像头（微信内可能限制网页调用摄像头，请直接手指滑动操作）');
+                    showToast('微信内限制调用摄像头，请直接单指滑动旋转或用外部浏览器打开');
                     return false;
                 }
             }
@@ -2031,18 +2039,25 @@
                 const camBtnText = document.getElementById('cam-btn-text');
                 const cameraPanel = document.getElementById('camera-panel');
 
-                btnCamera.addEventListener('click', async () => {
+btnCamera.addEventListener('click', async () => {
                     if (!APP_STATE.cameraActive) {
+                        if (btnCamera.dataset.loading === '1') return;
+                        btnCamera.dataset.loading = '1';
                         camBtnText.textContent = '启动中...';
+                        // 点击后立即显示小窗，方便实时看到加载进度
+                        cameraPanel.classList.remove('hidden');
+
                         const ok = await gestureCtrl.start();
+                        btnCamera.dataset.loading = '0';
+
                         if (ok) {
                             btnCamera.classList.add('active');
                             camIndicator.classList.add('on');
                             camBtnText.textContent = '关闭手势';
-                            cameraPanel.classList.remove('hidden');
                             showToast('✨ 摄像头手势控制已开启！');
                         } else {
                             camBtnText.textContent = '开启手势控制';
+                            cameraPanel.classList.add('hidden');
                         }
                     } else {
                         gestureCtrl.stop();
