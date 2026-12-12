@@ -154,12 +154,17 @@
         }
 
         /* 右侧按钮区 */
+        /* 右侧按钮区 */
         .right-tools {
             pointer-events: auto;
             display: flex;
             flex-direction: column;
             align-items: flex-end;
             gap: 8px;
+            margin-left: auto;
+            margin-top: 10px;
+            position: relative;
+            z-index: 35;
         }
         .tool-row {
             display: flex;
@@ -204,29 +209,28 @@
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #94a3b8;
+            background: #9ca3af;
         }
         .cam-dot.on {
             background: #34d399;
+            box-shadow: 0 0 8px #34d399;
         }
 
-        /* 摄像头手势预览卡片 */
-      /* 摄像头手势预览卡片：开启时悬浮覆盖在顶部左上角，不挡住屏幕中央的圣诞树 */
+        /* 摄像头手势预览卡片：迷你尺寸固定在最左上角，文字紧凑单行不换行，不遮挡右侧与下方按钮 */
         #camera-panel {
             position: fixed;
-            top: 14px;
-            left: 16px;
+            top: 12px;
+            left: 12px;
             z-index: 30;
-            border-radius: 14px;
-            padding: 8px;
-            width: 132px;
+            border-radius: 10px;
+            padding: 5px;
+            width: 120px;
             background: rgba(18, 12, 16, 0.92);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
         }
-        
         .video-box {
             position: relative;
-            border-radius: 10px;
+            border-radius: 7px;
             overflow: hidden;
             background: #000;
             aspect-ratio: 4 / 3;
@@ -240,13 +244,13 @@
         }
         #gesture-badge {
             position: absolute;
-            bottom: 5px;
-            left: 5px;
-            right: 5px;
-            background: rgba(0, 0, 0, 0.75);
-            border-radius: 6px;
-            padding: 3px 6px;
-            font-size: 10px;
+            bottom: 3px;
+            left: 3px;
+            right: 3px;
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 4px;
+            padding: 1px 3px;
+            font-size: 8px;
             color: #fcd34d;
             text-align: center;
             overflow: hidden;
@@ -254,11 +258,14 @@
             white-space: nowrap;
         }
         .gesture-tips {
-            margin-top: 6px;
+            margin-top: 4px;
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 3px;
-            font-size: 10px;
+            gap: 2px;
+            font-size: 7.5px;
+            line-height: 1.2;
+            letter-spacing: -0.3px;
+            white-space: nowrap;
             color: rgba(254, 243, 199, 0.85);
         }
 
