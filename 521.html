@@ -1604,14 +1604,95 @@
          * ----------------------------------------------------------------------------
          */
         class HandGestureController {
-            constructor(sceneApp) {
-                this.sceneApp = sceneApp;
-                this.videoEl = document.getElementById('webcam-video');
-                this.badgeEl = document.getElementById('gesture-badge');
-                this.hands = null;
-                this.rafId = null;
-                this.isProcessingFrame = false;
-                this.lastGestureTime = 0;
+ onHandResults(results) {
+                if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+                    this.badgeEl.textContent = '未检测到手掌...';
+                    APP_STATE.lastHandX = null;
+                    this.pendingGesture = null;
+                    this.pendingCount = 0;
+                    return;
+                }
+
+                const lm = results.multiHandLandmarks[0];
+                const wrist = lm[0];
+
+                // 挥手横向移动控制旋转速度
+                if (APP_STATE.lastHandX !== null) {
+                    const dx = wrist.x - APP_STATE.lastHandX;
+                    if (Math.abs(dx) > 0.008) {
+                        APP_STATE.handVelocityX = -dx * 0.45;
+                    }
+                }
+                APP_STATE.lastHandX = wrist.x;
+
+                // 以手腕到中指根部的距离作为手掌尺寸基准，消除远近距离影响
+                const palmScale = Math.hypot(lm[9].x - wrist.x, lm[9].y - wrist.y) || 0.15;
+                const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+                const pinchRatio = pinchDist / palmScale;
+
+                // 逐根判断食指(8)、中指(12)、无名指(16)、小指(20)是否伸直
+                const fingerTips = [8, 12, 16, 20];
+                const fingerPips = [6, 10, 14, 18];
+                const fingerExtended = [];
+                let extendedCount = 0;
+
+                for (let i = 0; i < 4; i++) {
+                    const tipDist = Math.hypot(lm[fingerTips[i]].x - wrist.x, lm[fingerTips[i]].y - wrist.y);
+                    const pipDist = Math.hypot(lm[fingerPips[i]].x - wrist.x, lm[fingerPips[i]].y - wrist.y);
+                    const isExt = tipDist > pipDist * 1.15;
+                    fingerExtended.push(isExt);
+                    if (isExt) extendedCount++;
+                }
+
+                // 中指、无名指、小指中伸直的手指数量（用于区分 OK 捏合 与 握拳）
+                const otherThreeExtended = (fingerExtended[1] ? 1 : 0) + (fingerExtended[2] ? 1 : 0) + (fingerExtended[3] ? 1 : 0);
+
+                // 识别当前帧意图
+                let detected = 'WAVE';
+                if (extendedCount === 0) {
+                    // 四指全部弯曲：严格判定为握拳（绝不误判为捏合）
+                    detected = 'FIST';
+                } else if (pinchRatio < 0.28 && otherThreeExtended >= 2) {
+                    // 拇指与食指指尖捏合，且其余三指至少伸直两根（标准 OK 捏合手势）
+                    detected = 'PINCH';
+                } else if (extendedCount >= 4) {
+                    // 四指全部张开
+                    detected = 'OPEN';
+                }
+
+                // 连续 2 帧确认同一手势，防止瞬间手型过渡误触
+                if (detected === this.pendingGesture) {
+                    this.pendingCount++;
+                } else {
+                    this.pendingGesture = detected;
+                    this.pendingCount = 1;
+                }
+                if (this.pendingCount < 2) return;
+
+                const now = Date.now();
+                if (now - this.lastGestureTime < 650) return;
+
+                if (detected === 'PINCH') {
+                    this.badgeEl.textContent = '👌 捏合：抓取拍立得照片';
+                    if (APP_STATE.mode !== 'FOCUS') {
+                        this.sceneApp.setMode('FOCUS');
+                        this.lastGestureTime = now;
+                    }
+                } else if (detected === 'FIST') {
+                    this.badgeEl.textContent = '✊ 握拳：聚合圣诞树';
+                    if (APP_STATE.mode !== 'TREE') {
+                        this.sceneApp.setMode('TREE');
+                        this.lastGestureTime = now;
+                    }
+                } else if (detected === 'OPEN') {
+                    this.badgeEl.textContent = '🖐️ 张开：星云散开';
+                    if (APP_STATE.mode !== 'SCATTER') {
+                        this.sceneApp.setMode('SCATTER');
+                        this.lastGestureTime = now;
+                    }
+                } else {
+                    this.badgeEl.textContent = '👋 挥动控制旋转视角';
+                }
             }
 
             async start() {
