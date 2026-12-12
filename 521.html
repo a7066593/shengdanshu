@@ -214,7 +214,7 @@
             background: #34d399;
             box-shadow: 0 0 8px #34d399;
         }
-        /* 摄像头手势预览卡片：迷你尺寸固定在最左上角，文字紧凑单行不换行，不遮挡右侧与下方按钮 */
+/* 摄像头手势预览卡片：高度保持不变，横向加宽至 156px */
         #camera-panel {
             position: fixed;
             top: 12px;
@@ -222,7 +222,7 @@
             z-index: 30;
             border-radius: 10px;
             padding: 5px;
-            width: 120px;
+            width: 156px;
             background: rgba(18, 12, 16, 0.92);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
         }
@@ -231,7 +231,7 @@
             border-radius: 7px;
             overflow: hidden;
             background: #000;
-            aspect-ratio: 4 / 3;
+            aspect-ratio: 16 / 9;
             border: 1px solid rgba(251, 191, 36, 0.3);
         }
         #webcam-video {
