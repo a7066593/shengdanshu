@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Lanfang Merry Christmas · 3D 粒子圣诞树</title>
+    <title>Merry Christmas · 3D 粒子圣诞树 & 照片墙 v17.6</title>
     
     <!-- 原生内联样式：不依赖外部 Tailwind CDN，在微信与任意弱网环境下布局 100% 精准不乱 -->
     <style>
@@ -154,7 +154,6 @@
         }
 
         /* 右侧按钮区 */
-        /* 右侧按钮区 */
         .right-tools {
             pointer-events: auto;
             display: flex;
@@ -214,18 +213,15 @@
         .cam-dot.on {
             background: #34d399;
             box-shadow: 0 0 8px #34d399;
-        }
-
         /* 摄像头手势预览卡片：迷你尺寸固定在最左上角，文字紧凑单行不换行，不遮挡右侧与下方按钮 */
-  /* 摄像头手势预览卡片：高度保持不变，横向加宽至 156px */
         #camera-panel {
             position: fixed;
             top: 12px;
-            right: 12px;
+            left: 12px;
             z-index: 30;
             border-radius: 10px;
             padding: 5px;
-            width: 156px;
+            width: 120px;
             background: rgba(18, 12, 16, 0.92);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
         }
@@ -234,7 +230,7 @@
             border-radius: 7px;
             overflow: hidden;
             background: #000;
-            aspect-ratio: 16 / 9;
+            aspect-ratio: 4 / 3;
             border: 1px solid rgba(251, 191, 36, 0.3);
         }
         #webcam-video {
@@ -278,12 +274,7 @@
         #btn-exit-focus {
             padding: 10px 20px;
             border-radius: 999px;
-            font-size: 13px;
-            color: #fef3c7;
-            cursor: pointer;
-        }
-
-   /* 底部控制台：整体紧凑缩小，留出更大视野欣赏圣诞树 */
+        /* 底部控制台：整体紧凑缩小，留出更大视野欣赏圣诞树 */
         .bottom-footer {
             display: flex;
             flex-direction: column;
@@ -428,10 +419,8 @@
             <div id="title-card-box" class="ui-layer ui-hideable glass-gold title-card" title="点击可直接修改标题文字">
                 <span class="title-icon">🎄</span>
                 <div>
-                    <h1 id="main-title-text" class="gold-title">Lanfang Happy Merry Christmas</h1>
-                    <p id="sub-title-text" class="sub-title">愿星河常亮，岁岁年年</p>
-                    <p id="sub-title-text" class="sub-title">拖拽旋转/点击照片放大</p>
-                    <p id="sub-title-text" class="sub-title">也可打开手势控制</p>
+                    <h1 id="main-title-text" class="gold-title">Merry Christmas · 圣诞快乐</h1>
+                    <p id="sub-title-text" class="sub-title">愿星河常亮，岁岁年年 · 专属记忆圣诞树</p>
                 </div>
             </div>
 
@@ -1603,7 +1592,7 @@
          * 模块 4：MediaPipe Hands 隔空手势交互控制器 (原生视频流 + 多源模型加载)
          * ----------------------------------------------------------------------------
          */
- class HandGestureController {
+        class HandGestureController {
             constructor(sceneApp) {
                 this.sceneApp = sceneApp;
                 this.videoEl = document.getElementById('webcam-video');
@@ -1616,6 +1605,219 @@
                 this.pendingCount = 0;
             }
 
+            async start() {
+                if (this.badgeEl) this.badgeEl.textContent = '⏳ 正在加载手势引擎...';
+                const loaded = await window.ensureMediaPipeLoaded();
+                if (!loaded || typeof Hands === 'undefined') {
+                    if (this.badgeEl) this.badgeEl.textContent = '❌ 引擎加载超时';
+                    showToast('手势引擎加载失败，请检查网络或使用触控旋转');
+                    return false;
+                }
+
+                try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('NO_CAMERA_API');
+                    }
+
+                    if (this.badgeEl) this.badgeEl.textContent = '📷 正在请求摄像头权限...';
+                    // 加上 8 秒超时保护，防止微信内挂起导致一直显示“启动中...”
+                    const stream = await Promise.race([
+                        navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: 'user', width: { ideal: 240 }, height: { ideal: 180 }, frameRate: { ideal: 15, max: 20 } },
+                            audio: false
+                        }),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('CAM_TIMEOUT')), 8000))
+                    ]);
+
+                    this.videoEl.srcObject = stream;
+                    await this.videoEl.play();
+
+                    if (this.badgeEl) this.badgeEl.textContent = '🧠 正在初始化 AI 模型...';
+
+                    const modelBases = [
+                        'https://registry.npmmirror.com/@mediapipe/hands/0.4.1646424915/files/',
+                        'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/',
+                        'https://unpkg.com/@mediapipe/hands@0.4.1646424915/'
+                    ];
+
+                    let initialized = false;
+                    for (const baseUrl of modelBases) {
+                        try {
+                            const instance = new Hands({
+                                locateFile: (file) => `${baseUrl}${file}`
+                            });
+
+                            instance.setOptions({
+                                maxNumHands: 1,
+                                modelComplexity: 0,
+                                minDetectionConfidence: 0.62,
+                                minTrackingConfidence: 0.6
+                            });
+
+                            instance.onResults((results) => this.onHandResults(results));
+
+                            await Promise.race([
+                                instance.initialize(),
+                                new Promise((_, reject) => setTimeout(() => reject(new Error('MODEL_TIMEOUT')), 10000))
+                            ]);
+
+                            this.hands = instance;
+                            initialized = true;
+                            break;
+                        } catch (e) {
+                            // 切换备用源重试
+                        }
+                    }
+
+                    if (!initialized || !this.hands) {
+                        this.stop();
+                        if (this.badgeEl) this.badgeEl.textContent = '❌ AI 模型加载超时';
+                        showToast('手势 AI 模型下载超时，可直接手指滑动操作');
+                        return false;
+                    }
+
+                    APP_STATE.cameraActive = true;
+                    if (this.badgeEl) this.badgeEl.textContent = '✅ 已就绪，请伸出手掌';
+                    this.startFrameLoop();
+                    return true;
+                } catch (err) {
+                    this.stop();
+                    showToast('微信内限制调用摄像头，请直接单指滑动旋转或用外部浏览器打开');
+                    return false;
+                }
+            }
+
+            startFrameLoop() {
+                let lastDetectTime = 0;
+                const detectIntervalMs = 85; // 限制为约 12 FPS 检测，释放 75% 主线程性能给 3D 渲染
+
+                const processVideo = async (now) => {
+                    if (!APP_STATE.cameraActive) return;
+                    if (
+                        now - lastDetectTime >= detectIntervalMs &&
+                        this.hands &&
+                        !this.isProcessingFrame &&
+                        this.videoEl.readyState >= 2 &&
+                        this.videoEl.videoWidth > 0
+                    ) {
+                        lastDetectTime = now;
+                        this.isProcessingFrame = true;
+                        try {
+                            await this.hands.send({ image: this.videoEl });
+                        } catch (e) {
+                            // 忽略单帧异常
+                        } finally {
+                            this.isProcessingFrame = false;
+                        }
+                    }
+                    this.rafId = requestAnimationFrame(processVideo);
+                };
+                this.rafId = requestAnimationFrame(processVideo);
+            }
+
+            stop() {
+                APP_STATE.cameraActive = false;
+                if (this.rafId) {
+                    cancelAnimationFrame(this.rafId);
+                    this.rafId = null;
+                }
+                if (this.videoEl && this.videoEl.srcObject) {
+                    this.videoEl.srcObject.getTracks().forEach(track => track.stop());
+                    this.videoEl.srcObject = null;
+                }
+            }
+
+            onHandResults(results) {
+                if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+                    if (this.badgeEl) this.badgeEl.textContent = '未检测到手掌...';
+                    APP_STATE.lastHandX = null;
+                    this.pendingGesture = null;
+                    this.pendingCount = 0;
+                    return;
+                }
+
+                const lm = results.multiHandLandmarks[0];
+                const wrist = lm[0];
+
+                // 挥手横向移动控制旋转速度
+                if (APP_STATE.lastHandX !== null) {
+                    const dx = wrist.x - APP_STATE.lastHandX;
+                    if (Math.abs(dx) > 0.008) {
+                        APP_STATE.handVelocityX = -dx * 0.45;
+                    }
+                }
+                APP_STATE.lastHandX = wrist.x;
+
+                // 以手腕到中指根部的距离作为手掌尺寸基准，消除远近距离影响
+                const palmScale = Math.hypot(lm[9].x - wrist.x, lm[9].y - wrist.y) || 0.15;
+                const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+                const pinchRatio = pinchDist / palmScale;
+
+                // 逐根判断食指(8)、中指(12)、无名指(16)、小指(20)是否伸直
+                const fingerTips = [8, 12, 16, 20];
+                const fingerPips = [6, 10, 14, 18];
+                const fingerExtended = [];
+                let extendedCount = 0;
+
+                for (let i = 0; i < 4; i++) {
+                    const tipDist = Math.hypot(lm[fingerTips[i]].x - wrist.x, lm[fingerTips[i]].y - wrist.y);
+                    const pipDist = Math.hypot(lm[fingerPips[i]].x - wrist.x, lm[fingerPips[i]].y - wrist.y);
+                    const isExt = tipDist > pipDist * 1.15;
+                    fingerExtended.push(isExt);
+                    if (isExt) extendedCount++;
+                }
+
+                // 中指、无名指、小指中伸直的手指数量（用于区分 OK 捏合 与 握拳）
+                const otherThreeExtended = (fingerExtended[1] ? 1 : 0) + (fingerExtended[2] ? 1 : 0) + (fingerExtended[3] ? 1 : 0);
+
+                // 识别当前帧意图
+                let detected = 'WAVE';
+                if (extendedCount === 0) {
+                    // 四指全部弯曲：严格判定为握拳（绝不误判为捏合）
+                    detected = 'FIST';
+                } else if (pinchRatio < 0.28 && otherThreeExtended >= 2) {
+                    // 拇指与食指指尖捏合，且其余三指至少伸直两根（标准 OK 捏合手势）
+                    detected = 'PINCH';
+                } else if (extendedCount >= 4) {
+                    // 四指全部张开
+                    detected = 'OPEN';
+                }
+
+                // 连续 2 帧确认同一手势，防止瞬间手型过渡误触
+                if (detected === this.pendingGesture) {
+                    this.pendingCount++;
+                } else {
+                    this.pendingGesture = detected;
+                    this.pendingCount = 1;
+                }
+                if (this.pendingCount < 2) return;
+
+                const now = Date.now();
+                if (now - this.lastGestureTime < 650) return;
+
+                if (detected === 'PINCH') {
+                    if (this.badgeEl) this.badgeEl.textContent = '👌 捏合：抓取拍立得照片';
+                    if (APP_STATE.mode !== 'FOCUS') {
+                        this.sceneApp.setMode('FOCUS');
+                        this.lastGestureTime = now;
+                    }
+                } else if (detected === 'FIST') {
+                    if (this.badgeEl) this.badgeEl.textContent = '✊ 握拳：聚合圣诞树';
+                    if (APP_STATE.mode !== 'TREE') {
+                        this.sceneApp.setMode('TREE');
+                        this.lastGestureTime = now;
+                    }
+                } else if (detected === 'OPEN') {
+                    if (this.badgeEl) this.badgeEl.textContent = '🖐️ 张开：星云散开';
+                    if (APP_STATE.mode !== 'SCATTER') {
+                        this.sceneApp.setMode('SCATTER');
+                        this.lastGestureTime = now;
+                    }
+                } else {
+                    if (this.badgeEl) this.badgeEl.textContent = '👋 挥动控制旋转视角';
+                }
+            }
+        }
 
         /**
          * ----------------------------------------------------------------------------
@@ -1784,7 +1986,7 @@
                 const camBtnText = document.getElementById('cam-btn-text');
                 const cameraPanel = document.getElementById('camera-panel');
 
-btnCamera.addEventListener('click', async () => {
+                btnCamera.addEventListener('click', async () => {
                     if (!APP_STATE.cameraActive) {
                         if (btnCamera.dataset.loading === '1') return;
                         btnCamera.dataset.loading = '1';
