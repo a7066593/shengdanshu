@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Lanfang Happy Merry Christmas</title>
+    <title>Lanfang Merry Christmas · 3D 粒子圣诞树</title>
     
     <!-- 原生内联样式：不依赖外部 Tailwind CDN，在微信与任意弱网环境下布局 100% 精准不乱 -->
     <style>
@@ -121,6 +121,11 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            cursor: pointer;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+        .title-card:hover {
+            border-color: rgba(251, 191, 36, 0.65);
         }
         .title-icon {
             font-size: 22px;
@@ -133,11 +138,19 @@
             background: linear-gradient(135deg, #fffbeb 0%, #fcd34d 50%, #f59e0b 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
+            outline: none;
         }
         .sub-title {
             font-size: 11px;
-            color: rgba(254, 243, 199, 0.78);
+            color: rgba(254, 243, 199, 0.85);
             margin-top: 3px;
+            outline: none;
+        }
+        .editing-active {
+            -webkit-text-fill-color: #fffbeb !important;
+            background: rgba(255, 255, 255, 0.12) !important;
+            border-radius: 6px;
+            padding: 2px 6px;
         }
 
         /* 右侧按钮区 */
@@ -391,11 +404,11 @@
         
         <!-- 顶部栏：标题 & 右侧工具 -->
         <header class="top-header">
-            <div class="ui-layer ui-hideable glass-gold title-card">
+            <div id="title-card-box" class="ui-layer ui-hideable glass-gold title-card" title="点击可直接修改标题文字">
                 <span class="title-icon">🎄</span>
                 <div>
-                    <h1 class="gold-title">Merry Christmas · 3D 粒子圣诞树</h1>
-                    <p class="sub-title">v17.6 星河粒子 & 拍立得记忆照片墙 · 拖拽旋转 / 点击照片放大</p>
+                    <h1 id="main-title-text" class="gold-title">Lanfang Merry Christmas · 圣诞快乐</h1>
+                    <p id="sub-title-text" class="sub-title">愿星河常亮，岁岁年年 · 拖拽旋转/点击照片放大</p>
                 </div>
             </div>
 
@@ -1815,6 +1828,56 @@
             }
 
             document.getElementById('btn-toggle-ui').addEventListener('click', toggleUIVisibility);
+
+            // 左上角标题卡片支持点击直接编辑并自动保存
+            const titleCardBox = document.getElementById('title-card-box');
+            const mainTitleEl = document.getElementById('main-title-text');
+            const subTitleEl = document.getElementById('sub-title-text');
+
+            const savedMainTitle = localStorage.getItem('xmas_custom_main_title');
+            const savedSubTitle = localStorage.getItem('xmas_custom_sub_title');
+            if (savedMainTitle) {
+                mainTitleEl.textContent = savedMainTitle;
+                document.title = savedMainTitle;
+            }
+            if (savedSubTitle) subTitleEl.textContent = savedSubTitle;
+
+            function enableInlineEdit(el, storageKey, isMain) {
+                el.contentEditable = 'true';
+                el.classList.add('editing-active');
+                el.focus();
+
+                const finishEdit = () => {
+                    el.contentEditable = 'false';
+                    el.classList.remove('editing-active');
+                    const val = el.textContent.trim();
+                    if (val) {
+                        localStorage.setItem(storageKey, val);
+                        if (isMain) document.title = val;
+                        showToast('✨ 专属祝福标题已保存');
+                    }
+                };
+
+                el.onblur = finishEdit;
+                el.onkeydown = (ev) => {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        el.blur();
+                    }
+                };
+            }
+
+            mainTitleEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (mainTitleEl.contentEditable !== 'true') enableInlineEdit(mainTitleEl, 'xmas_custom_main_title', true);
+            });
+            subTitleEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (subTitleEl.contentEditable !== 'true') enableInlineEdit(subTitleEl, 'xmas_custom_sub_title', false);
+            });
+            titleCardBox.addEventListener('click', () => {
+                if (mainTitleEl.contentEditable !== 'true') enableInlineEdit(mainTitleEl, 'xmas_custom_main_title', true);
+            });
 
             // 等待 Three.js 极速节点加载完毕后立即启动 3D 圣诞树
             window.onThreeReady(() => {
