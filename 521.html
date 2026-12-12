@@ -211,10 +211,17 @@
         }
 
         /* 摄像头手势预览卡片 */
+      /* 摄像头手势预览卡片：开启时悬浮覆盖在顶部左上角，不挡住屏幕中央的圣诞树 */
         #camera-panel {
+            position: fixed;
+            top: 14px;
+            left: 16px;
+            z-index: 30;
             border-radius: 14px;
             padding: 8px;
-            width: 185px;
+            width: 175px;
+            background: rgba(18, 12, 16, 0.92);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
         }
         .video-box {
             position: relative;
